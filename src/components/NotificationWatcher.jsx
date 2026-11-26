@@ -7,15 +7,19 @@ import { adminApi } from "../lib/api";
 import { typeOf } from "../lib/notificationTypes";
 
 /**
- * Checks for new notifications every 15 seconds, on every page of the
- * dashboard (also while the tab is in the background). For each new one:
+ * Checks for new notifications every 15 seconds while the dashboard is in
+ * view, and every minute while the tab is in the background (so a new order
+ * still dings, without asking the server 4 times a minute all day).
+ * For each new one:
  *   - a pop-up in the corner with "Open"
  *   - a short "ding" (can be turned off on the Notifications page)
  *   - a desktop notification, if allowed (works even in another tab/window)
  *   - the tab title shows the unread count
  * Notifications already there when the dashboard opens don't pop up again.
  */
-const POLL_MS = 15000;
+const POLL_MS = 15000; // tab in view
+const POLL_HIDDEN_MS = 60000; // tab in the background
+const pollEvery = () => (document.visibilityState === "hidden" ? POLL_HIDDEN_MS : POLL_MS);
 const BASE_TITLE = "Kreedum Admin";
 const SOUND_KEY = "kreedum_admin_sound";
 
@@ -62,8 +66,9 @@ export function NotificationWatcher({ children }) {
   const { data } = useQuery({
     queryKey: ["notifications"],
     queryFn: adminApi.notifications,
-    refetchInterval: POLL_MS,
+    refetchInterval: pollEvery,
     refetchIntervalInBackground: true,
+    staleTime: 0,
   });
 
   const announce = useCallback(
