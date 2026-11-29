@@ -6,6 +6,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, ImagePlus, Lock, RotateCcw
 import { adminApi, errorMessage } from "../lib/api";
 import CategorySelect from "../components/CategorySelect";
 import ProductTextFields from "../components/ProductTextFields";
+import ProductOptions, { emptyOptions, optionsFromProduct, optionsPayload, optionsProblem } from "../components/ProductOptions";
 import { date, fileToDataUrl, money, STOCK, STORE_URL } from "../lib/format";
 import { Button, Card, ErrorBox, Field, PageHeader, Spinner, Toggle } from "../components/ui";
 
@@ -50,6 +51,8 @@ export default function ProductEditPage() {
   const fileInput = useRef(null);
   const { data: product, isLoading, error, refetch } = useQuery({ queryKey: ["product", id], queryFn: () => adminApi.product(id) });
   const [form, setForm] = useState(null);
+  // Products added here: options (weight, size…) with a price per version.
+  const [opts, setOpts] = useState(emptyOptions);
   const { data: categories } = useQuery({ queryKey: ["categories"], queryFn: () => adminApi.categories() });
   const { data: brands } = useQuery({ queryKey: ["brands"], queryFn: () => adminApi.brands() });
 
@@ -62,6 +65,7 @@ export default function ProductEditPage() {
     if (version === loadedVersion.current) return;
     loadedVersion.current = version;
     setForm(formFrom(product));
+    if (product.manual) setOpts(optionsFromProduct(product));
   }, [product]);
 
   const done = (message) => (p) => {
@@ -77,7 +81,17 @@ export default function ProductEditPage() {
       // Brand and category are only sent when changed, so saving a price doesn't lock them.
       if (!body.brand.trim() || body.brand.trim() === before.brand) delete body.brand;
       if (!body.categorySlug || body.categorySlug === before.categorySlug) delete body.categorySlug;
-      if (product.variants?.length) {
+      if (product.manual) {
+        const problem = optionsProblem(opts);
+        if (problem) throw new Error(`Options: ${problem}.`);
+        const { options, variants } = optionsPayload(opts);
+        body.options = options;
+        body.variants = variants;
+        if (options.length) {
+          delete body.sellingPrice; // set from the versions
+          delete body.mrp;
+        }
+      } else if (product.variants?.length) {
         delete body.sellingPrice; // set from the options
         delete body.mrp;
       } else {
@@ -134,6 +148,7 @@ export default function ProductEditPage() {
       return { ...f, images };
     });
   const removeImage = (i) => setForm((f) => ({ ...f, images: f.images.filter((_, j) => j !== i) }));
+  const manualWithOptions = product.manual && optionsPayload(opts).options.length > 0;
   const discount = form.mrp > form.sellingPrice && form.sellingPrice > 0 ? Math.round(((form.mrp - form.sellingPrice) / form.mrp) * 100) : 0;
 
   return (
@@ -176,7 +191,9 @@ export default function ProductEditPage() {
             <Field label="Product name">
               <input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
-            {form.variants.length === 0 ? (
+            {manualWithOptions ? (
+              <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Prices are set for each version, under Options.</p>
+            ) : product.manual || form.variants.length === 0 ? (
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Selling price (₹)">
                   <input className="input" type="number" min="0" value={form.sellingPrice} onChange={(e) => set("sellingPrice", e.target.value === "" ? "" : Number(e.target.value))} />
@@ -221,6 +238,8 @@ export default function ProductEditPage() {
               <ProductTextFields form={form} set={set} />
             </Card>
           )}
+
+          {product.manual && <ProductOptions value={opts} onChange={setOpts} categorySlug={form.categorySlug} />}
 
           <Card className="p-4">
             <div className="mb-3 flex items-center justify-between">

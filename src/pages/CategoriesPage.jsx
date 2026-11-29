@@ -10,7 +10,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Field, Modal, PageHeader, Spinner
 
 /**
  * Categories: create new ones (top level or inside a category, up to 3 levels),
- * rename, reorder, show / hide. Changes are kept when the catalogue syncs from
+ * rename, reorder, move (with its sub-categories and products), show / hide. Changes are kept when the catalogue syncs from
  * the suppliers. Categories made here can be deleted once they're empty;
  * the suppliers' categories can only be hidden.
  */
@@ -21,7 +21,7 @@ export default function CategoriesPage() {
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [expanded, setExpanded] = useState(() => new Set());
   const [creating, setCreating] = useState(null); // { name, parentSlug, displayOrder }
-  const [editing, setEditing] = useState(null); // { slug, name, displayOrder }
+  const [editing, setEditing] = useState(null); // { slug, name, displayOrder, parentSlug, from: {…} }
   // Counts follow the brand / department filters. keepPreviousData: the page
   // stays on screen (no spinner) while the new counts load.
   const { data, isLoading, error, refetch } = useQuery({
@@ -67,6 +67,43 @@ export default function CategoriesPage() {
     },
     onError,
   });
+  // Edit: move first (if its place changed), then name / order.
+  const save = useMutation({
+    mutationFn: async (e) => {
+      let moved = null;
+      if ((e.parentSlug || "") !== (e.from.parentSlug || "")) moved = await adminApi.moveCategory(e.slug, e.parentSlug);
+      const body = {};
+      if (e.name.trim() !== e.from.name) body.name = e.name;
+      if (String(e.displayOrder) !== String(e.from.displayOrder)) body.displayOrder = Number(e.displayOrder) || 0;
+      const saved = Object.keys(body).length ? await adminApi.updateCategory(e.slug, body) : null;
+      return { moved, saved };
+    },
+    onSuccess: ({ moved }, e) => {
+      setEditing(null);
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      if (moved) {
+        queryClient.invalidateQueries({ queryKey: ["products"] });
+        const where = e.parentSlug ? `inside ${bySlug.get(e.parentSlug)?.name || e.parentSlug}` : "a top-level category";
+        const extra = [
+          moved.subCategoriesMoved ? `${moved.subCategoriesMoved} sub-categor${moved.subCategoriesMoved === 1 ? "y" : "ies"}` : "",
+          moved.productsMoved ? `${moved.productsMoved} product${moved.productsMoved === 1 ? "" : "s"}` : "",
+        ].filter(Boolean).join(" and ");
+        toast.success(`"${e.name}" is now ${where}${extra ? `, with its ${extra}` : ""}.`);
+        if (moved.productsHidden) toast(`${moved.productsHidden} of its products are now hidden: the category it's in is hidden.`);
+        // Show it in its new place.
+        if (e.parentSlug) setExpanded((current) => new Set([...current, ...(bySlug.get(e.parentSlug)?.path || [e.parentSlug])]));
+      } else toast.success("Saved");
+    },
+    onError,
+  });
+
+  const startEdit = (c) => {
+    // How deep its branch goes below it: it can only go where the branch still fits in 3 levels.
+    const below = Math.max(0, ...categories.filter((x) => x.path?.includes(c.slug)).map((x) => x.level - c.level));
+    const from = { name: c.name, displayOrder: c.displayOrder, parentSlug: c.parentSlug || "" };
+    setEditing({ slug: c.slug, ...from, from, below, children: categories.filter((x) => x.path?.includes(c.slug) && x.slug !== c.slug).length });
+  };
+
   const remove = useMutation({
     mutationFn: (slug) => adminApi.deleteCategory(slug),
     onSuccess: refresh("Category deleted"),
@@ -274,8 +311,8 @@ export default function CategoriesPage() {
                   <div className="flex justify-end gap-1">
                     <button
                       className="rounded p-1.5 text-slate-500 hover:bg-slate-100"
-                      title="Rename / reorder"
-                      onClick={() => setEditing({ slug: c.slug, name: c.name, displayOrder: c.displayOrder })}
+                      title="Rename, reorder or move"
+                      onClick={() => startEdit(c)}
                     >
                       <Pencil className="size-4" />
                     </button>
@@ -291,7 +328,7 @@ export default function CategoriesPage() {
                     {!c.fromAdmin && c.adminLocked.length > 0 && (
                       <button
                         className="rounded p-1.5 text-slate-500 hover:bg-slate-100"
-                        title="Use the supplier's name / order again"
+                        title="Use the supplier's name / order / place again"
                         onClick={() => confirm(`Go back to the supplier's values for "${c.name}" at the next catalogue sync?`) && reset.mutate(c.slug)}
                       >
                         <RotateCcw className="size-4" />
@@ -318,7 +355,8 @@ export default function CategoriesPage() {
       <p className="mt-2 text-xs text-slate-400">
         Click the arrow next to a category to open or close its sub-categories. Hiding a category also hides its products and its
         sub-categories' products from the website; they stay here in the admin, and come back when you show it again (except
-        products you switched off yourself). To move a product, open it under Products and choose its category.
+        products you switched off yourself). To move a category somewhere else (or make it its own category), click the pencil and
+        change "Inside". To move one product, open it under Products and choose its category.
       </p>
 
       <Modal
@@ -366,9 +404,16 @@ export default function CategoriesPage() {
           <>
             <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
             <Button
-              loading={update.isPending}
+              loading={save.isPending}
               disabled={!editing?.name?.trim()}
-              onClick={() => update.mutate({ slug: editing.slug, body: { name: editing.name, displayOrder: Number(editing.displayOrder) || 0 } })}
+              onClick={() => {
+                const moving = (editing.parentSlug || "") !== (editing.from.parentSlug || "");
+                if (moving && editing.children) {
+                  const where = editing.parentSlug ? `inside "${bySlug.get(editing.parentSlug)?.name}"` : "to the top level";
+                  if (!confirm(`Move "${editing.from.name}" ${where}? Its ${editing.children} sub-categor${editing.children === 1 ? "y" : "ies"} and all their products move with it.`)) return;
+                }
+                save.mutate(editing);
+              }}
             >
               Save
             </Button>
@@ -380,7 +425,24 @@ export default function CategoriesPage() {
             <Field label="Name">
               <input className="input" autoFocus value={editing.name} maxLength={60} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
             </Field>
-            <Field label="Order in the menu" hint="Lower numbers come first.">
+            <Field
+              label="Inside"
+              hint={
+                editing.children
+                  ? `Its ${editing.children} sub-categor${editing.children === 1 ? "y" : "ies"} and their products move with it. Categories go 3 levels deep at most, so only places where they still fit are listed.`
+                  : "Its products move with it. Top level = its own category (a department in the store's menu)."
+              }
+            >
+              <select className="input" value={editing.parentSlug} onChange={(e) => setEditing({ ...editing, parentSlug: e.target.value })}>
+                <option value="">Top level (its own category)</option>
+                {categories
+                  .filter((p) => p.slug !== editing.slug && !p.path?.includes(editing.slug) && p.level + 1 + editing.below <= 3)
+                  .map((p) => (
+                    <option key={p.slug} value={p.slug}>{categoryLabel(p, bySlug)}</option>
+                  ))}
+              </select>
+            </Field>
+            <Field label="Order in the menu" hint="Lower numbers come first. When it moves, it goes last in its new place unless you change this.">
               <input className="input" type="number" min="0" value={editing.displayOrder} onChange={(e) => setEditing({ ...editing, displayOrder: e.target.value })} />
             </Field>
             <p className="text-xs text-slate-400">The web address ({editing.slug}) stays the same, so existing links keep working.</p>

@@ -8,6 +8,7 @@ import { fileToDataUrl, STOCK } from "../lib/format";
 import { Button, Card, Field, PageHeader, Toggle } from "../components/ui";
 import CategorySelect from "../components/CategorySelect";
 import ProductTextFields from "../components/ProductTextFields";
+import ProductOptions, { emptyOptions, optionsPayload, optionsProblem } from "../components/ProductOptions";
 
 const EMPTY = {
   name: "",
@@ -26,6 +27,7 @@ const EMPTY = {
 /**
  * Add a product by hand (one no supplier has). The catalogue sync never
  * changes or hides it. Leave the price empty for "Price on enquiry".
+ * Sold in versions (weights, sizes…)? Options give each version its own price.
  */
 export default function ProductNewPage() {
   const navigate = useNavigate();
@@ -34,6 +36,8 @@ export default function ProductNewPage() {
   const [form, setForm] = useState(EMPTY);
   const [photos, setPhotos] = useState([]); // [{ file, preview }]
   const [progress, setProgress] = useState("");
+  const [opts, setOpts] = useState(emptyOptions);
+  const withOptions = optionsPayload(opts).options.length > 0;
   const { data: categories } = useQuery({ queryKey: ["categories"], queryFn: () => adminApi.categories() });
   const { data: brands } = useQuery({ queryKey: ["brands"], queryFn: () => adminApi.brands() });
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -43,17 +47,23 @@ export default function ProductNewPage() {
   previews.current = photos.map((p) => p.preview);
   useEffect(() => () => previews.current.forEach((url) => URL.revokeObjectURL(url)), []);
 
-  const noPrice = !(Number(form.sellingPrice) > 0);
+  const noPrice = !withOptions && !(Number(form.sellingPrice) > 0);
   const missing = [
     form.name.trim().length < 3 && "a name",
     form.brand.trim().length < 2 && "a brand",
     !form.categorySlug && "a category",
+    optionsProblem(opts) && `the options (${optionsProblem(opts)})`,
   ].filter(Boolean);
 
   const create = useMutation({
     mutationFn: async () => {
       setProgress("Saving the product…");
-      const product = await adminApi.createProduct({ ...form, stockStatus: noPrice ? "enquiry_only" : form.stockStatus });
+      const { options, variants } = optionsPayload(opts);
+      const product = await adminApi.createProduct({
+        ...form,
+        stockStatus: noPrice ? "enquiry_only" : form.stockStatus,
+        ...(options.length ? { options, variants, sellingPrice: "", mrp: "" } : {}),
+      });
       // Photos one by one (each up to 8 MB); the first one is the main photo.
       const failed = [];
       for (const [i, photo] of photos.entries()) {
@@ -118,6 +128,9 @@ export default function ProductNewPage() {
             <Field label="Product name">
               <input className="input" autoFocus value={form.name} maxLength={200} onChange={(e) => set("name", e.target.value)} />
             </Field>
+            {withOptions ? (
+              <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Prices are set for each version, under Options.</p>
+            ) : (
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Selling price (₹)" hint="Leave empty for “Price on enquiry”">
                 <input className="input" type="number" min="0" value={form.sellingPrice} onChange={(e) => set("sellingPrice", e.target.value)} />
@@ -129,8 +142,11 @@ export default function ProductNewPage() {
                 {noPrice ? "Customers will see “Price on enquiry” and an Enquire button" : discount ? `${discount}% off` : "No discount shown"}
               </div>
             </div>
+            )}
             <ProductTextFields form={form} set={set} />
           </Card>
+
+          <ProductOptions value={opts} onChange={setOpts} categorySlug={form.categorySlug} />
 
           <Card className="p-4">
             <div className="mb-3 flex items-center justify-between">
