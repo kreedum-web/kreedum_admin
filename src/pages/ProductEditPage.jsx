@@ -53,8 +53,15 @@ export default function ProductEditPage() {
   const { data: categories } = useQuery({ queryKey: ["categories"], queryFn: () => adminApi.categories() });
   const { data: brands } = useQuery({ queryKey: ["brands"], queryFn: () => adminApi.brands() });
 
+  // Fill the form when the product loads, and again after saving (it
+  // changed) — not on a background reload, which would wipe unsaved edits.
+  const loadedVersion = useRef("");
   useEffect(() => {
-    if (product) setForm(formFrom(product));
+    if (!product) return;
+    const version = `${product.id || product._id}:${product.updatedAt || ""}`;
+    if (version === loadedVersion.current) return;
+    loadedVersion.current = version;
+    setForm(formFrom(product));
   }, [product]);
 
   const done = (message) => (p) => {

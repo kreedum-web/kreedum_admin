@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import clsx from "clsx";
 import {
-  BarChart3, Bell, BellRing, Boxes, ExternalLink, FolderTree, Home, Image, LayoutList, LogOut, Mail, Menu, Package, Search,
+  BarChart3, Bell, BellRing, Boxes, ExternalLink, FolderTree, Home, Image, LayoutList, LogOut, Mail, Menu, Package, RefreshCw, Search,
   ShoppingCart, Tags, Users, X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
@@ -71,6 +72,25 @@ function Sidebar({ onNavigate }) {
   );
 }
 
+/**
+ * Reload everything on the page now (pages also reload by themselves every
+ * 20–60 seconds, and when you come back to the tab). Spins while loading.
+ */
+function RefreshButton() {
+  const queryClient = useQueryClient();
+  const loading = useIsFetching() > 0;
+  return (
+    <button
+      onClick={() => queryClient.invalidateQueries({ refetchType: "active" })}
+      className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+      title="Refresh this page's data"
+      aria-label="Refresh"
+    >
+      <RefreshCw className={`size-5 ${loading ? "animate-spin text-brand" : ""}`} />
+    </button>
+  );
+}
+
 /** Bell: opens the Notifications page; red count = unread. */
 function NotificationBell() {
   const { unread } = useNotifications();
@@ -118,7 +138,8 @@ function Shell() {
         <Link to="/" className="text-sm font-semibold text-navy lg:hidden">
           Kreedum Admin
         </Link>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          <RefreshButton />
           <NotificationBell />
         </div>
       </header>
