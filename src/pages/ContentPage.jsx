@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, ImagePlus, Pencil, Plus, Trash2 } from "lucide-reac
 import { adminApi, errorMessage } from "../lib/api";
 import { date, fileToDataUrl } from "../lib/format";
 import { Badge, Button, Card, Empty, ErrorBox, Field, Modal, PageHeader, Spinner, Tabs, Toggle } from "../components/ui";
+import ContactDetails from "./ContactDetails";
 
 /** Each kind of content: its fields in the edit form and how a row is shown. */
 const KINDS = {
@@ -59,6 +60,9 @@ const KINDS = {
     sub: () => "",
   },
 };
+
+// The tabs: the lists above, then the contact details form.
+const TABS = [...Object.entries(KINDS).map(([value, k]) => ({ value, label: k.tab })), { value: "contact", label: "Contact details" }];
 
 const toDateInput = (d) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
@@ -147,6 +151,19 @@ function Editor({ kind, row, onClose }) {
 
 export default function ContentPage() {
   const [params, setParams] = useSearchParams();
+  if (params.get("kind") === "contact") {
+    return (
+      <>
+        <PageHeader title="Website content" subtitle="Phone, WhatsApp, email, address, stores and social links shown on the website." />
+        <Tabs tabs={TABS} value="contact" onChange={(v) => setParams({ kind: v })} />
+        <ContactDetails />
+      </>
+    );
+  }
+  return <ContentList params={params} setParams={setParams} />;
+}
+
+function ContentList({ params, setParams }) {
   const kind = KINDS[params.get("kind")] ? params.get("kind") : "hero";
   const config = KINDS[kind];
   const queryClient = useQueryClient();
@@ -192,7 +209,7 @@ export default function ContentPage() {
           </Button>
         }
       />
-      <Tabs tabs={Object.entries(KINDS).map(([value, k]) => ({ value, label: k.tab }))} value={kind} onChange={(v) => setParams({ kind: v })} />
+      <Tabs tabs={TABS} value={kind} onChange={(v) => setParams({ kind: v })} />
 
       {error ? (
         <ErrorBox error={errorMessage(error)} retry={refetch} />
