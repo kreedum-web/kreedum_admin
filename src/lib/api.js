@@ -94,6 +94,8 @@ export const adminApi = {
   optionSuggestions: (category) => api.get("/admin/products/option-suggestions", { params: { category } }).then(data),
   moveCategory: (slug, parentSlug) => api.post(`/admin/categories/${slug}/move`, { parentSlug: parentSlug || null }).then(data),
 
+  contactSettings: () => api.get("/admin/settings/contact").then(data),
+  saveContactSettings: (body) => api.put("/admin/settings/contact", body).then(data),
   content: (kind) => api.get(`/admin/content/${kind}`).then(data),
   addContent: (kind, body) => api.post(`/admin/content/${kind}`, body).then(data),
   updateContent: (kind, id, body) => api.patch(`/admin/content/${kind}/${id}`, body).then(data),
