@@ -56,6 +56,8 @@ export const adminApi = {
   deleteProduct: (id) => api.delete(`/admin/products/${id}`).then(data),
   /** Show / hide every product matching the filters; dryRun only counts. */
   bulkProductsLive: (body) => api.post("/admin/products/bulk-live", body).then(data),
+  bulkProductsCategory: (body) => api.post("/admin/products/bulk-category", body).then(data),
+  duplicateProduct: (id) => api.post(`/admin/products/${id}/duplicate`).then(data),
   /** Mark / unmark every product matching the filters as ready stock; dryRun only counts. */
   bulkReadyStock: (body) => api.post("/admin/products/bulk-ready-stock", body).then(data),
 

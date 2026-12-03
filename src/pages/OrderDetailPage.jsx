@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { ArrowLeft, Copy, ExternalLink, Mail, MessageCircle, Phone, Plus, Printer, Send, Settings2, Trash2, Truck } from "lucide-react";
 import { adminApi, errorMessage } from "../lib/api";
-import { dateTime, money, ORDER_STATUS, STORE_URL } from "../lib/format";
+import { dateTime, money, ORDER_STATUS, PAYMENT_STATUS, STORE_URL } from "../lib/format";
+import ShareToTeam from "../components/ShareToTeam";
 import { Button, Card, ErrorBox, Field, Modal, OrderStatus, PageHeader, PaymentStatus, Spinner, Toggle } from "../components/ui";
 
 const ACTION_LABEL = {
@@ -366,6 +367,9 @@ export default function OrderDetailPage() {
           <>
             <OrderStatus status={order.orderStatus} />
             <PaymentStatus status={order.paymentStatus} method={order.paymentMethod} />
+            <span className="print:hidden">
+              <ShareToTeam title={`Share order ${order.orderNumber}`} text={() => orderShareText(order)} />
+            </span>
             <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
               <Printer className="size-4" /> Print
             </Button>
@@ -530,4 +534,43 @@ export default function OrderDetailPage() {
       </div>
     </>
   );
+}
+
+// ---------------------------------------------------------------------------
+// The order as a WhatsApp message for the team (Share with team).
+function orderShareText(order) {
+  const a = order.shippingAddress || {};
+  const address = [a.addressLine1, a.addressLine2, a.locality, a.city, a.district, a.state, a.pincode].filter(Boolean).join(", ");
+  const items = (order.items || []).map(
+    (i) => `• ${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ""} × ${i.quantity} = ${money(i.total ?? i.price * i.quantity)}`
+  );
+  const payment = [
+    order.paymentMethod === "COD" ? "Cash on delivery" : "Online payment",
+    PAYMENT_STATUS[order.paymentStatus]?.label || order.paymentStatus,
+  ].join(" · ");
+  const shipment = order.shipment?.courier || order.shipment?.trackingId
+    ? `Shipment: ${[order.shipment.courier, order.shipment.trackingId && `tracking ${order.shipment.trackingId}`].filter(Boolean).join(", ")}`
+    : null;
+  return [
+    `*Order ${order.orderNumber}*: ${ORDER_STATUS[order.orderStatus]?.label || order.orderStatus}`,
+    `Placed ${dateTime(order.createdAt)}`,
+    "",
+    `*Customer:* ${a.fullName || ""}`,
+    `Phone: ${a.phone || "-"}`,
+    order.customerEmail ? `Email: ${order.customerEmail}` : null,
+    `*Deliver to:* ${address}`,
+    "",
+    "*Items:*",
+    ...items,
+    "",
+    `*Total: ${money(order.pricing?.total)}* (${payment})`,
+    shipment,
+    order.notes ? `Customer's note: ${order.notes}` : null,
+    "",
+    `Open in admin: ${window.location.origin}/orders/${order.id}`,
+  ]
+    .filter((line) => line !== null)
+    .filter((line, i, all) => line !== "" || (i > 0 && all[i - 1] !== ""))
+    .join("\n")
+    .trim();
 }
