@@ -1,14 +1,16 @@
 import { Field } from "./ui";
 
-/** SKU, description and feature lines of a product added by hand. */
-export default function ProductTextFields({ form, set }) {
+/** Description and feature / specification lines of a product, and (products added here) its SKU. */
+export default function ProductTextFields({ form, set, showSku = true }) {
   return (
     <>
-      <Field label="SKU / model number" hint="Optional. Shown on the product page and searchable.">
-        <input className="input" value={form.sku} maxLength={60} onChange={(e) => set("sku", e.target.value)} />
-      </Field>
+      {showSku && (
+        <Field label="SKU / model number" hint="Optional. Shown on the product page and searchable.">
+          <input className="input" value={form.sku} maxLength={60} onChange={(e) => set("sku", e.target.value)} />
+        </Field>
+      )}
       <Field label="Description">
-        <textarea className="input min-h-28" value={form.descriptionText} maxLength={5000} onChange={(e) => set("descriptionText", e.target.value)} />
+        <textarea className="input min-h-40" value={form.descriptionText} maxLength={5000} onChange={(e) => set("descriptionText", e.target.value)} />
       </Field>
       <Field
         label="Features & specifications"

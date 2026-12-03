@@ -32,8 +32,10 @@ function formFrom(p) {
     images: p.images || [],
     brand: p.brand || "",
     categorySlug: (p.categoryPath || []).at(-1) || "",
-    // Products added here: their text can be edited too.
-    ...(p.manual ? { sku: p.sku || "", descriptionText: p.descriptionText || "", features: (p.features || []).join("\n") } : {}),
+    // Description and features & specifications: every product. SKU: products added here.
+    descriptionText: p.descriptionText || "",
+    features: (p.features || []).join("\n"),
+    ...(p.manual ? { sku: p.sku || "" } : {}),
   };
 }
 
@@ -91,6 +93,9 @@ export default function ProductEditPage() {
       // Brand and category are only sent when changed, so saving a price doesn't lock them.
       if (!body.brand.trim() || body.brand.trim() === before.brand) delete body.brand;
       if (!body.categorySlug || body.categorySlug === before.categorySlug) delete body.categorySlug;
+      // Same for the description and features (on supplier products a change keeps them from the sync).
+      if (body.descriptionText === before.descriptionText) delete body.descriptionText;
+      if (body.features === before.features) delete body.features;
       if (product.manual) {
         const problem = optionsProblem(opts);
         if (problem) throw new Error(`Options: ${problem}.`);
@@ -255,11 +260,15 @@ export default function ProductEditPage() {
             )}
           </Card>
 
-          {product.manual && (
-            <Card className="space-y-4 p-4">
-              <ProductTextFields form={form} set={set} />
-            </Card>
-          )}
+          <Card className="space-y-4 p-4">
+            <ProductTextFields form={form} set={set} showSku={product.manual} />
+            {!product.manual && (
+              <p className="text-xs text-slate-400">
+                From the supplier. Once you change the description or the features, your version is kept when the catalogue syncs
+                (the supplier's comes back with “Use the supplier's values again”).
+              </p>
+            )}
+          </Card>
 
           {product.manual && <ProductOptions value={opts} onChange={setOpts} categorySlug={form.categorySlug} />}
 
