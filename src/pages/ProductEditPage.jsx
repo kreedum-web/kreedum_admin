@@ -6,6 +6,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, CopyPlus, ExternalLink, ImagePlus, Lock,
 import { adminApi, errorMessage } from "../lib/api";
 import CategorySelect from "../components/CategorySelect";
 import ProductTextFields from "../components/ProductTextFields";
+import ProductDetailsEditor, { detailsFromProduct, detailsPayload, detailsProblem, emptyDetails } from "../components/ProductDetailsEditor";
 import ProductOptions, { emptyOptions, optionsFromProduct, optionsPayload, optionsProblem } from "../components/ProductOptions";
 import { date, fileToDataUrl, money, STOCK, STORE_URL } from "../lib/format";
 import { Button, Card, ErrorBox, Field, PageHeader, Spinner, Toggle } from "../components/ui";
@@ -32,9 +33,8 @@ function formFrom(p) {
     images: p.images || [],
     brand: p.brand || "",
     categorySlug: (p.categoryPath || []).at(-1) || "",
-    // Description and features & specifications: every product. SKU: products added here.
+    // Description: every product. SKU: products added here.
     descriptionText: p.descriptionText || "",
-    features: (p.features || []).join("\n"),
     ...(p.manual ? { sku: p.sku || "" } : {}),
   };
 }
@@ -65,6 +65,8 @@ export default function ProductEditPage() {
   const [form, setForm] = useState(null);
   // Products added here: options (weight, size…) with a price per version.
   const [opts, setOpts] = useState(emptyOptions);
+  // Highlights, features, specifications table.
+  const [details, setDetails] = useState(emptyDetails);
   const { data: categories } = useQuery({ queryKey: ["categories"], queryFn: () => adminApi.categories() });
   const { data: brands } = useQuery({ queryKey: ["brands"], queryFn: () => adminApi.brands() });
 
@@ -78,6 +80,7 @@ export default function ProductEditPage() {
     loadedVersion.current = version;
     setForm(formFrom(product));
     if (product.manual) setOpts(optionsFromProduct(product));
+    setDetails(detailsFromProduct(product));
   }, [product]);
 
   const done = (message) => (p) => {
@@ -95,7 +98,14 @@ export default function ProductEditPage() {
       if (!body.categorySlug || body.categorySlug === before.categorySlug) delete body.categorySlug;
       // Same for the description and features (on supplier products a change keeps them from the sync).
       if (body.descriptionText === before.descriptionText) delete body.descriptionText;
-      if (body.features === before.features) delete body.features;
+      // Highlights / features / specifications: only the ones changed.
+      const problem = detailsProblem(details);
+      if (problem) throw new Error(`Specifications: ${problem}.`);
+      const now = detailsPayload(details);
+      const was = detailsPayload(detailsFromProduct(product));
+      for (const key of ["highlights", "features", "specifications"]) {
+        if (JSON.stringify(now[key]) !== JSON.stringify(was[key])) body[key] = now[key];
+      }
       if (product.manual) {
         const problem = optionsProblem(opts);
         if (problem) throw new Error(`Options: ${problem}.`);
@@ -264,11 +274,13 @@ export default function ProductEditPage() {
             <ProductTextFields form={form} set={set} showSku={product.manual} />
             {!product.manual && (
               <p className="text-xs text-slate-400">
-                From the supplier. Once you change the description or the features, your version is kept when the catalogue syncs
+                From the supplier. Once you change the description, highlights, features or specifications, your version is kept when the catalogue syncs
                 (the supplier's comes back with “Use the supplier's values again”).
               </p>
             )}
           </Card>
+
+          <ProductDetailsEditor value={details} onChange={setDetails} sku={product.sku} brand={form.brand} />
 
           {product.manual && <ProductOptions value={opts} onChange={setOpts} categorySlug={form.categorySlug} />}
 

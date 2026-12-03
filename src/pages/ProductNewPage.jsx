@@ -8,6 +8,7 @@ import { fileToDataUrl, STOCK } from "../lib/format";
 import { Button, Card, Field, PageHeader, Toggle } from "../components/ui";
 import CategorySelect from "../components/CategorySelect";
 import ProductTextFields from "../components/ProductTextFields";
+import ProductDetailsEditor, { detailsPayload, detailsProblem, emptyDetails } from "../components/ProductDetailsEditor";
 import ProductOptions, { emptyOptions, optionsPayload, optionsProblem } from "../components/ProductOptions";
 
 const EMPTY = {
@@ -20,7 +21,6 @@ const EMPTY = {
   availabilityMessage: "",
   sku: "",
   descriptionText: "",
-  features: "",
   live: true,
 };
 
@@ -37,6 +37,7 @@ export default function ProductNewPage() {
   const [photos, setPhotos] = useState([]); // [{ file, preview }]
   const [progress, setProgress] = useState("");
   const [opts, setOpts] = useState(emptyOptions);
+  const [details, setDetails] = useState(emptyDetails); // highlights, features, specifications
   const withOptions = optionsPayload(opts).options.length > 0;
   const { data: categories } = useQuery({ queryKey: ["categories"], queryFn: () => adminApi.categories() });
   const { data: brands } = useQuery({ queryKey: ["brands"], queryFn: () => adminApi.brands() });
@@ -53,6 +54,7 @@ export default function ProductNewPage() {
     form.brand.trim().length < 2 && "a brand",
     !form.categorySlug && "a category",
     optionsProblem(opts) && `the options (${optionsProblem(opts)})`,
+    detailsProblem(details) && `the specifications (${detailsProblem(details)})`,
   ].filter(Boolean);
 
   const create = useMutation({
@@ -61,6 +63,7 @@ export default function ProductNewPage() {
       const { options, variants } = optionsPayload(opts);
       const product = await adminApi.createProduct({
         ...form,
+        ...detailsPayload(details),
         stockStatus: noPrice ? "enquiry_only" : form.stockStatus,
         ...(options.length ? { options, variants, sellingPrice: "", mrp: "" } : {}),
       });
@@ -145,6 +148,8 @@ export default function ProductNewPage() {
             )}
             <ProductTextFields form={form} set={set} />
           </Card>
+
+          <ProductDetailsEditor value={details} onChange={setDetails} sku={form.sku} brand={form.brand} />
 
           <ProductOptions value={opts} onChange={setOpts} categorySlug={form.categorySlug} />
 
