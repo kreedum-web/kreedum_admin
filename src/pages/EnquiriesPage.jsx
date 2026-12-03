@@ -5,6 +5,7 @@ import { ExternalLink, Mail, MessageCircle, Phone } from "lucide-react";
 import { adminApi, errorMessage } from "../lib/api";
 import { dateTime, STORE_URL } from "../lib/format";
 import { Badge, Card, Empty, ErrorBox, PageHeader, Pagination, Spinner, Tabs } from "../components/ui";
+import ShareToTeam from "../components/ShareToTeam";
 
 const STATUS = { NEW: ["New", "amber"], CONTACTED: ["Contacted", "blue"], CLOSED: ["Closed", "gray"] };
 
@@ -54,6 +55,7 @@ function ContactButtons({ e }) {
           <Mail className="size-3.5" /> {e.email}
         </a>
       )}
+      <ShareToTeam small title="Share enquiry with team" text={() => enquiryShareText(e)} />
     </div>
   );
 }
@@ -214,4 +216,32 @@ export default function EnquiriesPage() {
       )}
     </>
   );
+}
+
+// The enquiry as a WhatsApp message for the team (Share with team).
+function enquiryShareText(e) {
+  const kind = KIND_LABEL[e.kind || "bulk"];
+  const who = e.name || (e.signedIn ? e.accountLogin : "Website visitor (not signed in)");
+  const lines = [
+    `*${kind}* from ${who}${e.organisation ? ` (${e.organisation})` : ""}`,
+    `${dateTime(e.createdAt)} · ${STATUS[e.status]?.[0] || e.status}`,
+    "",
+    e.phone ? `Phone: ${e.phone}` : null,
+    e.email ? `Email: ${e.email}` : null,
+    e.city ? `City: ${e.city}` : null,
+  ];
+  if (e.productName) lines.push(`Product: ${e.productName}${e.sku ? ` (SKU ${e.sku})` : ""}${e.quantity > 0 ? `, qty ${e.quantity}` : ""}`, `${STORE_URL}/products/${e.productSlug}`);
+  if (e.orderNumber) lines.push(`About order ${e.orderNumber}`);
+  if (e.topic) lines.push(`Topic: ${e.topic}`);
+  for (const [k, v] of [["Facility", e.facilityType], ["Needs", e.equipmentNeed], ["Budget", e.budget], ["Timeline", e.timeline]]) {
+    if (v) lines.push(`${k}: ${v}`);
+  }
+  if (e.message) lines.push("", `Message: ${e.message}`);
+  if (e.kind === "product" || e.kind === "whatsapp") lines.push("", "(They opened a WhatsApp chat with us: the conversation is in the store's WhatsApp.)");
+  lines.push("", `Open in admin: ${window.location.origin}/enquiries`);
+  return lines
+    .filter((line) => line !== null)
+    .filter((line, i, all) => line !== "" || (i > 0 && all[i - 1] !== ""))
+    .join("\n")
+    .trim();
 }

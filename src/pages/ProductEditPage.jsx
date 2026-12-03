@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { ArrowDown, ArrowLeft, ArrowUp, ExternalLink, ImagePlus, Lock, RotateCcw, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CopyPlus, ExternalLink, ImagePlus, Lock, RotateCcw, Star, Trash2 } from "lucide-react";
 import { adminApi, errorMessage } from "../lib/api";
 import CategorySelect from "../components/CategorySelect";
 import ProductTextFields from "../components/ProductTextFields";
@@ -48,6 +48,16 @@ export default function ProductEditPage() {
   const { id } = useParams();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // Copy this product, then open the copy to change its name, price…
+  const duplicate = useMutation({
+    mutationFn: () => adminApi.duplicateProduct(id),
+    onSuccess: (copy) => {
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      toast.success("Copy made (hidden from the website). Change what's different, then switch it on.");
+      navigate(`/products/${copy.id}`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const fileInput = useRef(null);
   const { data: product, isLoading, error, refetch } = useQuery({ queryKey: ["product", id], queryFn: () => adminApi.product(id) });
   const [form, setForm] = useState(null);
@@ -164,6 +174,18 @@ export default function ProductEditPage() {
             <a href={`${STORE_URL}/products/${product.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
               View on store <ExternalLink className="size-4" />
             </a>
+            <Button
+              variant="secondary"
+              loading={duplicate.isPending}
+              title="Make a copy to add a similar product quickly"
+              onClick={() =>
+                confirm(
+                  `Make a copy of "${product.name}"?\n\nThe copy has the same brand, category, prices, options, photos and details, and stays hidden from the website until you switch it on. Unsaved changes on this page aren't copied: save them first.`
+                ) && duplicate.mutate()
+              }
+            >
+              <CopyPlus className="size-4" /> Copy product
+            </Button>
             {product.manual && (
               <Button variant="danger" loading={remove.isPending} onClick={() => confirm(`Delete "${product.name}" for good?`) && remove.mutate()}>
                 <Trash2 className="size-4" /> Delete

@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Eye, EyeOff, Lock, Plus, Search, Store, X } from "lucide-react";
+import { Eye, EyeOff, FolderInput, Lock, Plus, Search, Store, X } from "lucide-react";
 import { adminApi, errorMessage } from "../lib/api";
 import { money, STOCK } from "../lib/format";
+import { categoryLabel } from "../lib/categories";
 import { Badge, Button, Card, Empty, ErrorBox, Modal, PageHeader, Pagination, Spinner, Table, Toggle } from "../components/ui";
 
 export default function ProductsPage() {
@@ -89,6 +90,26 @@ export default function ProductsPage() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+
+  // ---- bulk move to a category: every product matching the filters (all pages)
+  const [moving, setMoving] = useState(null); // { slug, preview }
+  const previewMove = useMutation({
+    mutationFn: (slug) => adminApi.bulkProductsCategory({ filters: bulkFilters, categorySlug: slug, dryRun: true }),
+    onSuccess: (preview, slug) => setMoving({ slug, preview }),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const applyMove = useMutation({
+    mutationFn: () => adminApi.bulkProductsCategory({ filters: bulkFilters, categorySlug: moving.slug }),
+    onSuccess: (r) => {
+      setMoving(null);
+      ["products", "categories", "brands"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+      toast.success(
+        `${r.changed} product${r.changed === 1 ? "" : "s"} moved to ${r.category}${r.hidden ? `; ${r.hidden} now hidden because that category is hidden` : ""}`
+      );
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const categoryBySlug = new Map(categories.map((c) => [c.slug, c]));
 
   // ---- bulk ready stock (in our store: fastest delivery)
   const readyStock = useMutation({
@@ -222,6 +243,9 @@ export default function ProductsPage() {
             <Button variant="secondary" loading={previewBulk.isPending && previewBulk.variables === false} disabled={previewBulk.isPending} onClick={() => previewBulk.mutate(false)}>
               <EyeOff className="size-4" /> Hide all
             </Button>
+            <Button variant="secondary" onClick={() => setMoving({ slug: "", preview: null })}>
+              <FolderInput className="size-4" /> Move to category
+            </Button>
             {filters.highlight === "ready-stock" ? (
               <Button variant="secondary" loading={readyStock.isPending} onClick={() => readyStock.mutate(false)}>
                 <Store className="size-4" /> Remove ready stock
@@ -299,6 +323,48 @@ export default function ProductsPage() {
           {data && <Pagination page={data.page} pages={data.pages} total={data.total} onPage={(p) => update({ page: String(p) })} />}
         </Card>
       )}
+
+      <Modal
+        open={Boolean(moving)}
+        title={`Move ${data?.total ?? ""} products to another category`}
+        onClose={() => setMoving(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setMoving(null)}>Cancel</Button>
+            <Button loading={applyMove.isPending} disabled={!moving?.preview?.changed} onClick={() => applyMove.mutate()}>
+              {moving?.preview?.changed ? `Move ${moving.preview.changed}` : "Move"}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-3 text-sm text-slate-600">
+          Every product matching your filters, on all pages ({data?.total ?? 0}), goes to the category you choose, like choosing it on each
+          product. Metro products keep it after the catalogue sync.
+        </p>
+        <select
+          className="input"
+          value={moving?.slug || ""}
+          onChange={(e) => (e.target.value ? previewMove.mutate(e.target.value) : setMoving({ slug: "", preview: null }))}
+          aria-label="Category to move them to"
+        >
+          <option value="">Choose a category…</option>
+          {categories.map((c) => (
+            <option key={c.slug} value={c.slug}>{categoryLabel(c, categoryBySlug)}</option>
+          ))}
+        </select>
+        {previewMove.isPending && <p className="mt-3 text-sm text-slate-500">Counting…</p>}
+        {moving?.preview && !previewMove.isPending && (
+          <ul className="mt-3 space-y-1 text-sm">
+            <li>
+              <b>{moving.preview.changed}</b> will move to <b>{moving.preview.category}</b>.
+            </li>
+            {moving.preview.already > 0 && <li className="text-slate-500">{moving.preview.already} are already there.</li>}
+            {categoryBySlug.get(moving.slug) && (!categoryBySlug.get(moving.slug).isActive || categoryBySlug.get(moving.slug).hiddenByParent) && (
+              <li className="text-amber-700">This category is hidden: the products moved into it are hidden with it until it's shown again.</li>
+            )}
+          </ul>
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(bulk)}
