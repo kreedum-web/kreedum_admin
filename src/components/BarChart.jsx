@@ -15,7 +15,9 @@ function niceStep(max, ticks = 4) {
  * data: [{ day: "2026-11-18", ...values }], valueKey picks the plotted value,
  * format formats values (tooltip, axis), detail(row) adds a tooltip line.
  */
-export default function BarChart({ data, valueKey, format = String, axisFormat, detail, height = 200, label }) {
+// labelOf: the text under a bar and in its tip (default: the day, from d.day).
+export default function BarChart({ data, valueKey, format = String, axisFormat, detail, height = 200, label, labelOf }) {
+  const nameOf = labelOf || ((d) => dayLabel(d.day));
   const [hover, setHover] = useState(null);
   const width = 720;
   const pad = { top: 12, right: 8, bottom: 26, left: 52 };
@@ -59,12 +61,12 @@ export default function BarChart({ data, valueKey, format = String, axisFormat, 
               ? ""
               : `M${x},${pad.top + plotH} V${yTop + r} Q${x},${yTop} ${x + r},${yTop} H${x + barW - r} Q${x + barW},${yTop} ${x + barW},${yTop + r} V${pad.top + plotH} Z`;
           return (
-            <g key={d.day} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <g key={d.day ?? i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
               <rect x={pad.left + i * band} y={pad.top} width={band} height={plotH} fill="transparent" />
               {path && <path d={path} fill="#2C62E0" opacity={hover == null || hover === i ? 1 : 0.45} />}
               {i % labelEvery === 0 && (
                 <text x={x + barW / 2} y={height - 8} textAnchor="middle" className="fill-slate-400 text-[11px]">
-                  {dayLabel(d.day)}
+                  {nameOf(d)}
                 </text>
               )}
             </g>
@@ -77,7 +79,7 @@ export default function BarChart({ data, valueKey, format = String, axisFormat, 
           className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"
           style={{ left: `${((pad.left + (hover + 0.5) * band) / width) * 100}%` }}
         >
-          <div className="font-medium text-slate-500">{dayLabel(hovered.day)}</div>
+          <div className="font-medium text-slate-500">{nameOf(hovered)}</div>
           <div className="text-sm font-semibold text-navy">{format(hovered[valueKey] || 0)}</div>
           {detail && <div className="text-slate-500">{detail(hovered)}</div>}
         </div>

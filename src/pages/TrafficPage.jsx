@@ -8,6 +8,9 @@ import BarChart, { RankBars } from "../components/BarChart";
 
 const DEVICE = { mobile: "Phone", tablet: "Tablet", desktop: "Computer" };
 
+// 0 → "12 am", 13 → "1 pm"
+const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
+
 // "3 min 05 s", "45 s"
 function duration(seconds) {
   if (seconds == null) return "—";
@@ -24,25 +27,60 @@ const VIEWS = [
   { value: "places", label: "Where they are" },
 ];
 
+// The last 12 months, newest first: [{ value: "2026-12", label: "December 2026" }, …]
+function recentMonths(now = new Date()) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    return {
+      value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      label: d.toLocaleString("en-IN", { month: "long", year: "numeric" }),
+    };
+  });
+}
+const MONTHS = recentMonths();
+
+// "today", "in the last 7 days", "in November 2026": for the small print under numbers.
+const periodText = (period) =>
+  !period ? "" : period.label === "Today" ? "today" : period.month ? `in ${period.label}` : period.label.toLowerCase();
+
 export default function TrafficPage() {
-  const [days, setDays] = useState(30);
+  // { days: 1 | 7 | 30 | 90 } or { month: "2026-11" }
+  const [period, setPeriod] = useState({ days: 30 });
   const [view, setView] = useState("visitors");
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["traffic", days],
-    queryFn: () => adminApi.traffic(days),
-    refetchInterval: 60_000,
+    queryKey: ["traffic", period],
+    queryFn: () => adminApi.traffic(period),
+    // Today and this month change as people visit; older months don't.
+    refetchInterval: period.month && period.month !== MONTHS[0].value ? false : 60_000,
   });
+  const days = periodText(data?.period);
 
   return (
     <>
       <PageHeader title="Traffic" subtitle="Visitors to shop.kreedum.com. A visitor is one browser; it's counted once per day however many pages they open." />
       <div className="flex flex-wrap items-end justify-between gap-x-6">
         <Tabs tabs={VIEWS} value={view} onChange={setView} />
-        <Tabs
-          tabs={[7, 30, 90].map((d) => ({ value: d, label: `Last ${d} days` }))}
-          value={days}
-          onChange={setDays}
-        />
+        <div className="flex flex-wrap items-end gap-3">
+          <Tabs
+            tabs={[
+              { value: 1, label: "Today" },
+              ...[7, 30, 90].map((d) => ({ value: d, label: `Last ${d} days` })),
+            ]}
+            value={period.days ?? null}
+            onChange={(d) => setPeriod({ days: d })}
+          />
+          <select
+            className={`input mb-2 !w-auto !py-1.5 text-sm ${period.month ? "border-brand font-medium text-brand" : ""}`}
+            value={period.month || ""}
+            onChange={(e) => setPeriod(e.target.value ? { month: e.target.value } : { days: 30 })}
+            aria-label="Choose a month"
+          >
+            <option value="">Month…</option>
+            {MONTHS.map((m) => (
+              <option key={m.value} value={m.value}>{m.label}</option>
+            ))}
+          </select>
+        </div>
       </div>
       {error ? (
         <ErrorBox error={errorMessage(error)} retry={refetch} />
@@ -64,12 +102,12 @@ export default function TrafficPage() {
             <Card className="p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Visitors</p>
               <p className="mt-1 text-2xl font-semibold text-navy">{number(data.totals.visitors)}</p>
-              <p className="text-xs text-slate-500">different people, last {days} days</p>
+              <p className="text-xs text-slate-500">different people, {days}</p>
             </Card>
             <Card className="p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Pages viewed</p>
               <p className="mt-1 text-2xl font-semibold text-navy">{number(data.totals.pageViews)}</p>
-              <p className="text-xs text-slate-500">last {days} days</p>
+              <p className="text-xs text-slate-500">{days}</p>
             </Card>
             <Card className="p-4">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Pages per visitor</p>
@@ -81,14 +119,15 @@ export default function TrafficPage() {
           </div>
 
           <Card className="mt-5 p-4">
-            <h2 className="mb-3 text-sm font-semibold text-navy">Visitors per day</h2>
+            <h2 className="mb-3 text-sm font-semibold text-navy">{data.byHour ? "Visitors per hour, today" : `Visitors per day, ${days}`}</h2>
             <BarChart
-              data={data.byDay}
+              data={data.byHour || data.byDay}
               valueKey="visitors"
               format={(v) => `${number(v)} visitor${v === 1 ? "" : "s"}`}
               axisFormat={number}
               detail={(d) => `${number(d.pageViews)} pages viewed`}
-              label="Visitors per day"
+              label={data.byHour ? "Visitors per hour" : "Visitors per day"}
+              labelOf={data.byHour ? (d) => hourLabel(d.hour) : undefined}
             />
           </Card>
 
@@ -197,7 +236,7 @@ function Interest({ data, days }) {
     <div className="grid gap-5 lg:grid-cols-3">
       <Card className="p-4 lg:col-span-2">
         <h2 className="mb-3 text-sm font-semibold text-navy">Most viewed products</h2>
-        <ViewsTable rows={data.topProducts} product empty={`No product pages opened in the last ${days} days.`} />
+        <ViewsTable rows={data.topProducts} product empty={`No product pages opened ${days}.`} />
       </Card>
       <div className="space-y-5">
         <Card className="p-4">

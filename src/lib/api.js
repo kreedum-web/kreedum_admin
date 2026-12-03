@@ -36,7 +36,8 @@ const data = (res) => res.data.data;
 export const adminApi = {
   me: () => api.get("/admin/me").then(data),
   overview: () => api.get("/admin/overview").then(data),
-  traffic: (days) => api.get("/admin/traffic", { params: { days } }).then(data),
+  // period: { days: 1 | 7 | 30 | 90 } or { month: "2026-11" }
+  traffic: (period) => api.get("/admin/traffic", { params: typeof period === "object" ? period : { days: period } }).then(data),
 
   orders: (params) => api.get("/admin/orders", { params }).then(data),
   orderFeed: () => api.get("/admin/orders/feed").then(data),
